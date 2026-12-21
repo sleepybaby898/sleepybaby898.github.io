@@ -1,35 +1,58 @@
-const username = "j0seph_09"
-const apikey = "67e2f6711d17eadaeeff57b75e7c0019" // probably should hide it but i dont gaf
-const limit = 6 // num of tracks to get
+const username = "josephlmaoo";
+const limit = 6;
 
-fetch(`https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&user=${username}&api_key=${apikey}&format=json&limit=${limit}`)
-  .then(response => response.json())
+fetch(`https://api.listenbrainz.org/1/user/${username}/listens?count=${limit}`)
+  .then(response => {
+    if (!response.ok) {
+      throw new Error(`ListenBrainz API error: ${response.status}`);
+    }
+    return response.json();
+  })
   .then(data => {
     const grid = document.getElementById('lastfm-grid');
-    const tracks = data.recenttracks.track;
+    const tracks = data.payload.listens;
 
-    tracks.forEach(track => {
-        const trackName = track.name.length > 27 ? track.name.substring(0, 27) + '...' : track.name
-        
-        const a = document.createElement('a')
-        a.className = 'trackn'
-        a.href = track.url
-        a.target = '_blank'
+    grid.innerHTML = '';
 
-        const img = document.createElement('img')
-        img.className = 'trackImg'
-        img.src = track.image[2]['#text'] || 'https://placehold.co/125x125'
+    tracks.forEach(listen => {
+      const track = listen.track_metadata;
 
-        const namep = document.createElement('p')
-        namep.className = 'trackName'
-        namep.textContent = trackName
+      const trackName = track.track_name.length > 27
+        ? track.track_name.substring(0, 27) + '...'
+        : track.track_name;
 
-        const artistp = document.createElement('p')
-        artistp.className = 'artistName'
-        artistp.textContent = track.artist['#text']
+      const artistName = track.artist_name;
 
-        a.append(img, namep, artistp)
-        grid.appendChild(a)
-    })
+      const releaseMbid = track.additional_info?.release_mbid;
+
+      const cover = releaseMbid
+        ? `https://coverartarchive.org/release/${releaseMbid}/front-250`
+        : 'https://placehold.co/125x125';
+
+      const a = document.createElement('a');
+      a.className = 'trackn';
+      a.href = `https://listenbrainz.org/user/${username}`;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+
+      const img = document.createElement('img');
+      img.className = 'trackImg';
+      img.src = cover;
+      img.alt = `${track.track_name} cover`;
+      img.onerror = () => {
+        img.src = 'https://placehold.co/125x125';
+      };
+
+      const namep = document.createElement('p');
+      namep.className = 'trackName';
+      namep.textContent = trackName;
+
+      const artistp = document.createElement('p');
+      artistp.className = 'artistName';
+      artistp.textContent = artistName;
+
+      a.append(img, namep, artistp);
+      grid.appendChild(a);
+    });
   })
   .catch(err => console.error('damnnnnnn: ', err));
