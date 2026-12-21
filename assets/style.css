@@ -95,6 +95,15 @@ hr.separator {
     color: var(--muted); 
 }
 
+.trackImg {
+    width: 125px;
+    height: 125px;
+    display: block;
+    object-fit: cover;
+    border-radius: 6px;
+    margin-bottom: 8px;
+}
+
 .trackn {
     display: flex;
     flex-direction: column;

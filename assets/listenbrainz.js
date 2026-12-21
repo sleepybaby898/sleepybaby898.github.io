@@ -26,7 +26,11 @@ if (grid) {
         const trackName = track.track_name.length > 27
           ? `${track.track_name.substring(0, 27)}...`
           : track.track_name;
-        const releaseMbid = track.additional_info?.release_mbid;
+        // ListenBrainz adds a resolved mapping to listen responses. Its CAA
+        // release ID is more reliable than the unverified submitted ID.
+        const releaseMbid = track.mbid_mapping?.caa_release_mbid
+          || track.mbid_mapping?.release_mbid
+          || track.additional_info?.release_mbid;
         const cover = releaseMbid
           ? `https://coverartarchive.org/release/${encodeURIComponent(releaseMbid)}/front-250`
           : fallbackCover;
