@@ -3,14 +3,32 @@ const limit = 6;
 
 const grid = document.getElementById('lastfm-grid');
 const fallbackCover = 'https://placehold.co/250x250';
+let deezerCallbackId = 0;
 
-async function findItunesCover(track) {
-  const term = `${track.track_name} ${track.artist_name}`;
-  const response = await fetch(`https://itunes.apple.com/search?media=music&entity=song&limit=1&term=${encodeURIComponent(term)}`);
-  if (!response.ok) throw new Error(`iTunes Search API returned ${response.status}`);
-  const data = await response.json();
-  const artwork = data.results?.[0]?.artworkUrl100;
-  return artwork ? artwork.replace(/100x100bb/, '600x600bb') : null;
+function findDeezerCover(track) {
+  return new Promise((resolve, reject) => {
+    const callbackName = `listenCoverCallback${++deezerCallbackId}`;
+    const script = document.createElement('script');
+    const query = `track:"${track.track_name}" artist:"${track.artist_name}"`;
+    const timeout = window.setTimeout(() => finish(new Error('Deezer cover lookup timed out')), 10000);
+
+    function finish(error, cover) {
+      window.clearTimeout(timeout);
+      delete window[callbackName];
+      script.remove();
+      if (error) reject(error);
+      else resolve(cover || null);
+    }
+
+    window[callbackName] = data => {
+      const cover = data?.data?.[0]?.album?.cover_xl
+        || data?.data?.[0]?.album?.cover_big;
+      finish(null, cover);
+    };
+    script.onerror = () => finish(new Error('Deezer cover lookup failed'));
+    script.src = `https://api.deezer.com/search?output=jsonp&callback=${callbackName}&q=${encodeURIComponent(query)}`;
+    document.head.appendChild(script);
+  });
 }
 
 if (grid) {
@@ -35,15 +53,6 @@ if (grid) {
         const trackName = track.track_name.length > 27
           ? `${track.track_name.substring(0, 27)}...`
           : track.track_name;
-        // ListenBrainz adds a resolved mapping to listen responses. Its CAA
-        // release ID is more reliable than the unverified submitted ID.
-        const releaseMbid = track.mbid_mapping?.caa_release_mbid
-          || track.mbid_mapping?.release_mbid
-          || track.additional_info?.release_mbid;
-        const cover = releaseMbid
-          ? `https://coverartarchive.org/release/${encodeURIComponent(releaseMbid)}/front-250`
-          : null;
-
         const link = document.createElement('a');
         link.className = 'trackn';
         link.href = `https://listenbrainz.org/user/${encodeURIComponent(username)}`;
@@ -53,28 +62,25 @@ if (grid) {
         const img = document.createElement('img');
         img.className = 'trackImg';
         img.alt = `${track.track_name} cover`;
-        let tryingItunes = false;
-        const loadItunesCover = async () => {
-          if (tryingItunes) {
-            img.onerror = null;
-            img.src = fallbackCover;
-            return;
-          }
-          tryingItunes = true;
+        const loadDeezerCover = async () => {
           try {
-            img.src = await findItunesCover(track) || fallbackCover;
+            const cover = await findDeezerCover(track);
+            img.onerror = () => {
+              img.onerror = null;
+              img.src = fallbackCover;
+            };
+            img.src = cover || fallbackCover;
           } catch (error) {
-            console.warn('Could not load cover from iTunes:', error);
+            console.warn('Could not load cover from Deezer:', error);
             img.onerror = null;
             img.src = fallbackCover;
           }
         };
-        img.onerror = loadItunesCover;
-        if (cover) {
-          img.src = cover;
-        } else {
-          loadItunesCover();
-        }
+        img.onerror = () => {
+          img.onerror = null;
+          loadDeezerCover();
+        };
+        loadDeezerCover();
 
         const name = document.createElement('p');
         name.className = 'trackName';
