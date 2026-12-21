@@ -2,7 +2,16 @@ const username = "josephlmaoo";
 const limit = 6;
 
 const grid = document.getElementById('lastfm-grid');
-const fallbackCover = 'https://placehold.co/125x125';
+const fallbackCover = 'https://placehold.co/250x250';
+
+async function findItunesCover(track) {
+  const term = `${track.track_name} ${track.artist_name}`;
+  const response = await fetch(`https://itunes.apple.com/search?media=music&entity=song&limit=1&term=${encodeURIComponent(term)}`);
+  if (!response.ok) throw new Error(`iTunes Search API returned ${response.status}`);
+  const data = await response.json();
+  const artwork = data.results?.[0]?.artworkUrl100;
+  return artwork ? artwork.replace(/100x100bb/, '600x600bb') : null;
+}
 
 if (grid) {
   fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(username)}/listens?count=${limit}`)
@@ -33,7 +42,7 @@ if (grid) {
           || track.additional_info?.release_mbid;
         const cover = releaseMbid
           ? `https://coverartarchive.org/release/${encodeURIComponent(releaseMbid)}/front-250`
-          : fallbackCover;
+          : null;
 
         const link = document.createElement('a');
         link.className = 'trackn';
@@ -43,12 +52,29 @@ if (grid) {
 
         const img = document.createElement('img');
         img.className = 'trackImg';
-        img.src = cover;
         img.alt = `${track.track_name} cover`;
-        img.onerror = () => {
-          img.onerror = null;
-          img.src = fallbackCover;
+        let tryingItunes = false;
+        const loadItunesCover = async () => {
+          if (tryingItunes) {
+            img.onerror = null;
+            img.src = fallbackCover;
+            return;
+          }
+          tryingItunes = true;
+          try {
+            img.src = await findItunesCover(track) || fallbackCover;
+          } catch (error) {
+            console.warn('Could not load cover from iTunes:', error);
+            img.onerror = null;
+            img.src = fallbackCover;
+          }
         };
+        img.onerror = loadItunesCover;
+        if (cover) {
+          img.src = cover;
+        } else {
+          loadItunesCover();
+        }
 
         const name = document.createElement('p');
         name.className = 'trackName';
