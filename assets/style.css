@@ -219,3 +219,10 @@ body::-webkit-scrollbar, body::-webkit-scrollbar-button { display: none; } /* Ch
     color: #ffffff !important;
     margin-top: 4px !important;
 }
+
+.nowListening {
+    margin: 0 0 8px !important;
+    color: #8fe3a1 !important;
+    font-size: 12px !important;
+    font-weight: bold;
+}

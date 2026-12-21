@@ -5,6 +5,16 @@ const grid = document.getElementById('lastfm-grid');
 const fallbackCover = 'https://placehold.co/250x250';
 let deezerCallbackId = 0;
 
+async function getPlayingNow() {
+  const response = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(username)}/playing-now`);
+  if (!response.ok) {
+    throw new Error(`ListenBrainz API returned ${response.status}`);
+  }
+
+  const data = await response.json();
+  return data?.payload?.playing_now ? data.payload?.listens?.[0]?.track_metadata : null;
+}
+
 function findDeezerCover(track) {
   return new Promise((resolve, reject) => {
     const callbackName = `listenCoverCallback${++deezerCallbackId}`;
@@ -32,18 +42,35 @@ function findDeezerCover(track) {
 }
 
 if (grid) {
-  fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(username)}/listens?count=${limit}`)
-    .then(response => {
-      if (!response.ok) {
-        throw new Error(`ListenBrainz API returned ${response.status}`);
-      }
-      return response.json();
+  Promise.all([
+    fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(username)}/listens?count=${limit}`)
+      .then(response => {
+        if (!response.ok) {
+          throw new Error(`ListenBrainz API returned ${response.status}`);
+        }
+        return response.json();
+      }),
+    getPlayingNow().catch(error => {
+      console.warn('Could not load currently playing ListenBrainz track:', error);
+      return null;
     })
-    .then(data => {
-      const tracks = data?.payload?.listens;
-      if (!Array.isArray(tracks)) {
+  ])
+    .then(([data, playingTrack]) => {
+      const recentTracks = data?.payload?.listens;
+      if (!Array.isArray(recentTracks)) {
         throw new Error('ListenBrainz response did not include a listens list');
       }
+
+      const tracks = playingTrack
+        ? [
+            { track_metadata: playingTrack, isPlaying: true },
+            ...recentTracks.filter(listen => {
+              const track = listen?.track_metadata;
+              return track?.track_name !== playingTrack.track_name
+                || track?.artist_name !== playingTrack.artist_name;
+            })
+          ].slice(0, limit)
+        : recentTracks;
 
       grid.replaceChildren();
       tracks.forEach(listen => {
@@ -89,6 +116,14 @@ if (grid) {
         const artist = document.createElement('p');
         artist.className = 'artistName';
         artist.textContent = track.artist_name;
+
+        if (listen.isPlaying) {
+          const status = document.createElement('p');
+          status.className = 'nowListening';
+          status.textContent = 'Now listening';
+          status.setAttribute('aria-label', 'Currently playing');
+          link.append(status);
+        }
 
         link.append(img, name, artist);
         grid.appendChild(link);
